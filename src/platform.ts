@@ -15,12 +15,15 @@ export function isNativeApp(): boolean {
   }
 }
 
-/** The account the installed app uses: everything is stored on the phone. */
+/** The account the installed app uses when it runs without sign-in. */
 export const LOCAL_USER: User = {
   id: "on-device",
   username: "on-device",
   name: "You",
 };
+
+/** Storage key used by the first, sign-in-free build, migrated on first sign-in. */
+export const LEGACY_LOCAL_USERNAME = LOCAL_USER.username;
 
 export function isLocalAccount(user: User): boolean {
   return user.id === LOCAL_USER.id;

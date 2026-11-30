@@ -17,6 +17,7 @@ import {
 } from "../analytics";
 import { ReportSheet } from "../components/ReportSheet";
 import { TrendChart } from "../components/TrendChart";
+import { cloudBackup, cloudRestore, cloudStatus } from "../cloudClient";
 import { dayKey, daysBefore } from "../state";
 import type { Habit, LocalState } from "../types";
 
@@ -27,8 +28,8 @@ type Props = {
   name: string;
   notify: (message: string) => void;
   onPulled: () => void;
-  /** The installed app stores everything on the device, so cloud cards hide. */
-  localOnly?: boolean;
+  /** The installed app talks to Supabase directly instead of the Node server. */
+  native?: boolean;
 };
 
 type CloudStatus = {
@@ -64,7 +65,7 @@ function messageOf(error: unknown): string {
     : "Something went wrong.";
 }
 
-export function Analysis({ state, habits, now, name, notify, onPulled, localOnly }: Props) {
+export function Analysis({ state, habits, now, name, notify, onPulled, native }: Props) {
   const range = HISTORY_DAYS;
   const [cloud, setCloud] = useState<CloudStatus | null>(null);
   const [cloudBusy, setCloudBusy] = useState<"" | "backup" | "restore">("");
@@ -183,21 +184,20 @@ export function Analysis({ state, habits, now, name, notify, onPulled, localOnly
 
   const loadCloud = useCallback(async () => {
     try {
-      setCloud(await api.cloudStatus());
+      setCloud(native ? await cloudStatus() : await api.cloudStatus());
     } catch {
       setCloud(null);
     }
-  }, []);
+  }, [native]);
 
   useEffect(() => {
-    if (localOnly) return;
     void loadCloud();
-  }, [loadCloud, localOnly]);
+  }, [loadCloud]);
 
   async function backUp() {
     setCloudBusy("backup");
     try {
-      const result = await api.cloudBackup();
+      const result = native ? await cloudBackup() : await api.cloudBackup();
       notify(
         result.ok
           ? `Backed up ${result.habits ?? 0} habits and ${result.entries ?? 0} scores to Supabase.`
@@ -212,9 +212,17 @@ export function Analysis({ state, habits, now, name, notify, onPulled, localOnly
   }
 
   async function restore() {
+    if (
+      native &&
+      !window.confirm(
+        "Replace the habits and scores on this phone with the cloud copy?",
+      )
+    ) {
+      return;
+    }
     setCloudBusy("restore");
     try {
-      const result = await api.cloudRestore();
+      const result = native ? await cloudRestore() : await api.cloudRestore();
       if (result.ok) {
         onPulled();
         notify(
@@ -422,7 +430,6 @@ export function Analysis({ state, habits, now, name, notify, onPulled, localOnly
         </div>
       </section>
 
-      {localOnly ? null : (
       <section className="panel">
         <div className="panel-head">
           <h2>Cloud backup</h2>
@@ -466,11 +473,11 @@ export function Analysis({ state, habits, now, name, notify, onPulled, localOnly
         </div>
 
         <p className="note">
-          Every change is saved to the device first, then synced to your server and mirrored
-          to Supabase. Restoring keeps the newest version of each record.
+          {native
+            ? "Every change is saved on this phone first, then backed up to Supabase. Restoring replaces this phone's copy with the cloud copy."
+            : "Every change is saved to the device first, then synced to your server and mirrored to Supabase. Restoring keeps the newest version of each record."}
         </p>
       </section>
-      )}
 
       {reportOpen ? (
         <ReportSheet

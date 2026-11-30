@@ -8,8 +8,11 @@ import { RateSheet } from "../components/RateSheet";
 import { ReportSheet } from "../components/ReportSheet";
 import { Analysis } from "./Analysis";
 import { RemindersSheet } from "../components/RemindersSheet";
+import { NativeRemindersSheet } from "../components/NativeRemindersSheet";
 import { WeekSheet } from "../components/WeekSheet";
-import { isNativeApp } from "../platform";
+import { isNativeApp, LEGACY_LOCAL_USERNAME } from "../platform";
+import { bindCloudSource, cloudBackup, cloudRestore } from "../cloudClient";
+import { syncReminderOnLaunch } from "../nativeReminders";
 import {
   activeHabits as selectActive,
   dayKey,
@@ -72,10 +75,7 @@ type Props = {
 
 export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Props) {
   const native = isNativeApp();
-  const [state, setState] = useState<LocalState>(() => {
-    const saved = loadState(user.username);
-    return native ? seedIfEmpty(saved, user.username, getDeviceId()) : saved;
-  });
+  const [state, setState] = useState<LocalState>(() => loadState(user.username));
   const [status, setStatus] = useState<SyncStatus>("idle");
   const [lastSynced, setLastSynced] = useState<number | null>(null);
   const [sheet, setSheet] = useState<SheetState>(null);
@@ -86,6 +86,8 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
   const [emoji, setEmoji] = useState("✨");
   const [name, setName] = useState("");
   const [signingOut, setSigningOut] = useState(false);
+  const [cloudReady, setCloudReady] = useState(!native);
+  const [backedUpAt, setBackedUpAt] = useState<number | null>(null);
 
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -169,6 +171,65 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
   useEffect(() => {
     saveState(user.username, state);
   }, [state, user.username]);
+
+  // Cloud backup in the installed app: Supabase is the only server it can reach.
+  useEffect(() => {
+    if (!native) {
+      bindCloudSource(null);
+      return;
+    }
+    bindCloudSource({ username: user.username, getState: () => stateRef.current });
+    return () => bindCloudSource(null);
+  }, [native, user.username]);
+
+  // First launch: pull the cloud copy, then add the starter habits when the
+  // account is new. Backups wait until this settles so an empty first run can
+  // never overwrite a real backup.
+  useEffect(() => {
+    if (!native) return;
+    let cancelled = false;
+
+    void (async () => {
+      let local = loadState(user.username);
+      try {
+        const restored = await cloudRestore();
+        if (!cancelled && restored.ok) local = loadState(user.username);
+      } catch {
+        // Offline: the phone copy is used as it is.
+      }
+      if (cancelled) return;
+
+      // Habits saved by the first, sign-in-free build of the app carry over.
+      if (!local.habits.length && !Object.keys(local.entries).length) {
+        const legacy = loadState(LEGACY_LOCAL_USERNAME);
+        if (legacy.habits.length || Object.keys(legacy.entries).length) {
+          local = legacy;
+          saveState(user.username, local);
+        }
+      }
+
+      setState(seedIfEmpty(local, user.username, deviceRef.current));
+      setCloudReady(true);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [native, user.username]);
+
+  useEffect(() => {
+    if (!native || !cloudReady) return;
+    const timer = window.setTimeout(() => {
+      void cloudBackup().then((result) => {
+        if (result.ok) setBackedUpAt(Date.now());
+      });
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [native, cloudReady, state]);
+
+  useEffect(() => {
+    if (native) void syncReminderOnLaunch();
+  }, [native]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
@@ -368,8 +429,14 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
     month: "long",
   });
 
-  const syncLabel =
-    status === "syncing"
+  const syncLabel = native
+    ? backedUpAt
+      ? `Saved on this phone · backed up ${new Date(backedUpAt).toLocaleTimeString(
+          undefined,
+          { hour: "numeric", minute: "2-digit" },
+        )}`
+      : "Saved on this phone"
+    : status === "syncing"
       ? "Saving…"
       : status === "offline"
         ? "Offline · saved on this device"
@@ -390,8 +457,6 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
           <span>Habits</span>
         </div>
         <div className="topbar-actions">
-          {native ? null : (
-          <>
           <button
             className="icon-btn"
             type="button"
@@ -400,7 +465,6 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
           >
             <BellIcon />
           </button>
-          </> )}
           <button
             className="icon-btn"
             type="button"
@@ -409,7 +473,6 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
           >
             {theme === "dark" ? <SunIcon /> : <MoonIcon />}
           </button>
-          {native ? null : (
           <button
             className="text-btn signout"
             type="button"
@@ -418,7 +481,6 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
           >
             {signingOut ? "Signing out…" : "Sign out"}
           </button>
-          )}
         </div>
       </header>
 
@@ -447,8 +509,11 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
             now={now}
             name={user.name || user.username}
             notify={notify}
-            onPulled={() => void sync()}
-            localOnly={native}
+            onPulled={() => {
+              if (native) setState(loadState(user.username));
+              else void sync();
+            }}
+            native={native}
           />
         ) : (
           <>
@@ -692,7 +757,6 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
           >
             Export report
           </button>
-          {native ? null : (
           <button
             className="text-btn"
             type="button"
@@ -700,7 +764,6 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
           >
             Reminders
           </button>
-          )}
         </div>
       </footer>
 
@@ -739,7 +802,11 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
       ) : null}
 
       {sheet?.type === "reminders" ? (
-        <RemindersSheet onClose={() => setSheet(null)} notify={notify} />
+        native ? (
+          <NativeRemindersSheet onClose={() => setSheet(null)} notify={notify} />
+        ) : (
+          <RemindersSheet onClose={() => setSheet(null)} notify={notify} />
+        )
       ) : null}
 
       {sheet?.type === "install" ? (

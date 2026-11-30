@@ -52,12 +52,26 @@ install icon) when it doesn't.
 ## Android app (APK)
 
 `android/` is a Capacitor shell around this same website: `npm run build` output
-is copied inside the APK, so the installed app opens with no server and keeps
-every habit, score and report on the phone. It opens straight into an on-device
-account with the four starter habits; cloud sync and push reminders need the
-Node server, so they are hidden in the app. "Export report" writes the PNG to
-the cache and opens the Android share sheet, so it can go to Files, Photos or
-Drive.
+is copied inside the APK, so the whole app — sign in, insights, reports — works
+from the phone. The Node server is not reachable from there, so the app talks to
+Supabase directly with the publishable key:
+
+- **Accounts:** sign in and create account use Supabase Auth (email + password).
+  The session is kept on the phone, so the app opens signed in until you tap
+  Sign out. If email confirmation is on for the project, a new account has to
+  open the confirmation link before the first sign-in.
+- **Storage:** every habit and score is saved on the phone first, then backed up
+  to the `habit_backups` table a couple of seconds after a change. The Insights
+  page can also restore that copy — including one written by the website, which
+  is found by the same email address.
+- **Reminders:** the bell schedules a real Android notification on the phone
+  itself (`@capacitor/local-notifications`), at the chosen time, even when the
+  app is closed. No server or browser push involved.
+- **Reports:** "Export report" writes the PNG to the cache and opens the Android
+  share sheet, so it can go to Files, Photos or Drive.
+
+The first, sign-in-free build of the app kept its habits under a local account;
+those are copied into your account the first time you sign in on that phone.
 
 GitHub Actions builds the APK on every push to `main`
 (`.github/workflows/android.yml`) and attaches it to the **android-latest**

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { api, ApiError } from "../api";
+import { cloudSignIn, cloudSignUp } from "../cloudClient";
+import { isNativeApp } from "../platform";
 import type { User } from "../types";
 
 type Props = { onSignedIn: (user: User) => void };
@@ -8,6 +10,8 @@ type Props = { onSignedIn: (user: User) => void };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export function Auth({ onSignedIn }: Props) {
+  // The installed app talks to Supabase directly; the website uses its server.
+  const native = isNativeApp();
   const [mode, setMode] = useState<"in" | "up">("in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -51,7 +55,9 @@ export function Auth({ onSignedIn }: Props) {
     setNotice("");
     try {
       if (mode === "up") {
-        const result = await api.register(address, password);
+        const result = native
+          ? await cloudSignUp(address, password)
+          : await api.register(address, password);
         if (result.pending) {
           setPassword("");
           setConfirm("");
@@ -62,7 +68,9 @@ export function Auth({ onSignedIn }: Props) {
         if (!result.user) throw new ApiError(500, "Could not create the account. Try again.");
         onSignedIn(result.user);
       } else {
-        const result = await api.login(address, password);
+        const result = native
+          ? await cloudSignIn(address, password)
+          : await api.login(address, password);
         onSignedIn(result.user);
       }
       setPassword("");

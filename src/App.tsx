@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
-import { isNativeApp, LOCAL_USER } from "./platform";
+import { cloudSignOut, restoreCloudSession } from "./cloudClient";
+import { isNativeApp } from "./platform";
 import { Auth } from "./screens/Auth";
 import { Dashboard } from "./screens/Dashboard";
 import type { Theme, User } from "./types";
@@ -21,17 +22,17 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
-    // The installed app has no server: it opens straight into the local account.
-    if (isNativeApp()) {
-      setUser(LOCAL_USER);
-      return;
-    }
-
     let cancelled = false;
-    api
-      .me()
-      .then((result) => {
-        if (!cancelled) setUser(result.user);
+
+    // The installed app keeps its Supabase session on the phone; the website
+    // asks its own server who is signed in.
+    const session = isNativeApp()
+      ? restoreCloudSession()
+      : api.me().then((result) => result.user);
+
+    session
+      .then((next) => {
+        if (!cancelled) setUser(next);
       })
       .catch(() => {
         if (!cancelled) setUser(null);
@@ -68,7 +69,8 @@ export default function App() {
 
   const signOut = useCallback(async () => {
     if (isNativeApp()) {
-      setUser(LOCAL_USER);
+      cloudSignOut();
+      setUser(null);
       return;
     }
     try {
