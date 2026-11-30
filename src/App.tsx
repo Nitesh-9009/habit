@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
+import { isNativeApp, LOCAL_USER } from "./platform";
 import { Auth } from "./screens/Auth";
 import { Dashboard } from "./screens/Dashboard";
 import type { Theme, User } from "./types";
@@ -20,6 +21,12 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
+    // The installed app has no server: it opens straight into the local account.
+    if (isNativeApp()) {
+      setUser(LOCAL_USER);
+      return;
+    }
+
     let cancelled = false;
     api
       .me()
@@ -60,6 +67,10 @@ export default function App() {
   const notify = useCallback((message: string) => setToast(message), []);
 
   const signOut = useCallback(async () => {
+    if (isNativeApp()) {
+      setUser(LOCAL_USER);
+      return;
+    }
     try {
       await api.logout();
     } catch {

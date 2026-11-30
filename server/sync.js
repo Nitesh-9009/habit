@@ -58,7 +58,7 @@ export function validateEntry(raw, now) {
   };
 }
 
-function habitRow(row) {
+export function habitRow(row) {
   return {
     id: row.id,
     emoji: row.emoji,
@@ -72,7 +72,7 @@ function habitRow(row) {
   };
 }
 
-function entryRow(row) {
+export function entryRow(row) {
   return {
     habitId: row.habit_id,
     day: row.day,

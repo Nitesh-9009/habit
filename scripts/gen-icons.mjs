@@ -3,7 +3,7 @@
  * and box-filtered down, then encoded as PNG by hand.
  */
 import { deflateSync } from "node:zlib";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const CRC_TABLE = (() => {
@@ -156,6 +156,73 @@ for (const target of targets) {
   const png = encodePng(target.size, target.size, draw(target.size, target.opts));
   writeFileSync(resolve(outDir, target.name), png);
   console.log(`wrote public/icons/${target.name} (${png.length} bytes)`);
+}
+
+// Android launcher icons, when the native project exists (npm run android:icons).
+const androidRes = resolve("android", "app", "src", "main", "res");
+if (existsSync(androidRes)) {
+  const densities = [
+    { dir: "mipmap-mdpi", legacy: 48, adaptive: 108 },
+    { dir: "mipmap-hdpi", legacy: 72, adaptive: 162 },
+    { dir: "mipmap-xhdpi", legacy: 96, adaptive: 216 },
+    { dir: "mipmap-xxhdpi", legacy: 144, adaptive: 324 },
+    { dir: "mipmap-xxxhdpi", legacy: 192, adaptive: 432 },
+  ];
+
+  for (const density of densities) {
+    const dir = resolve(androidRes, density.dir);
+    mkdirSync(dir, { recursive: true });
+
+    const legacy = encodePng(
+      density.legacy,
+      density.legacy,
+      draw(density.legacy, { rounded: true }),
+    );
+    writeFileSync(resolve(dir, "ic_launcher.png"), legacy);
+    writeFileSync(resolve(dir, "ic_launcher_round.png"), legacy);
+    writeFileSync(
+      resolve(dir, "ic_launcher_foreground.png"),
+      encodePng(
+        density.adaptive,
+        density.adaptive,
+        draw(density.adaptive, { rounded: false, maskable: true }),
+      ),
+    );
+  }
+  console.log("wrote Android launcher icons");
+
+  // Splash screens: a flat ink panel instead of the Capacitor template logo,
+  // keeping each density's original size so the image is not stretched.
+  const splashDirs = [
+    "drawable",
+    "drawable-land-mdpi",
+    "drawable-land-hdpi",
+    "drawable-land-xhdpi",
+    "drawable-land-xxhdpi",
+    "drawable-land-xxxhdpi",
+    "drawable-port-mdpi",
+    "drawable-port-hdpi",
+    "drawable-port-xhdpi",
+    "drawable-port-xxhdpi",
+    "drawable-port-xxxhdpi",
+  ];
+
+  for (const dirName of splashDirs) {
+    const splashPath = resolve(androidRes, dirName, "splash.png");
+    if (!existsSync(splashPath)) continue;
+    const png = readFileSync(splashPath);
+    const width = png.readUInt32BE(16);
+    const height = png.readUInt32BE(20);
+    const pixels = new Uint8ClampedArray(width * height * 4);
+    for (let i = 0; i < pixels.length; i += 4) {
+      pixels[i] = INK[0];
+      pixels[i + 1] = INK[1];
+      pixels[i + 2] = INK[2];
+      pixels[i + 3] = 255;
+    }
+    writeFileSync(splashPath, encodePng(width, height, pixels));
+  }
+  console.log("wrote Android splash screens");
 }
 
 const favicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">

@@ -2,5 +2,12 @@ node_modules/
 dist/
 data/
 dev.log
+.env
+.env.*
+!.env.example
 *.local
 .DS_Store
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties

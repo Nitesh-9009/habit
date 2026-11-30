@@ -6,10 +6,11 @@ type Props = {
   state: LocalState;
   habits: Habit[];
   now: Date;
+  onPick: (habitId: string, day: string) => void;
   onClose: () => void;
 };
 
-export function WeekSheet({ state, habits, now, onClose }: Props) {
+export function WeekSheet({ state, habits, now, onPick, onClose }: Props) {
   const days = weekDays(now);
   const todayKey = dayKey(now);
   const format = (date: Date) =>
@@ -73,8 +74,10 @@ export function WeekSheet({ state, habits, now, onClose }: Props) {
               </div>
               <div className="week-cells">
                 {row.cells.map((cell) => (
-                  <div
+                  <button
                     key={dayKey(cell.date)}
+                    type="button"
+                    disabled={cell.future}
                     className={[
                       "week-cell",
                       cell.future ? "is-future" : "",
@@ -82,20 +85,28 @@ export function WeekSheet({ state, habits, now, onClose }: Props) {
                     ]
                       .filter(Boolean)
                       .join(" ")}
-                    title={cell.level ? cell.level.t : "Not rated"}
+                    title={
+                      cell.future
+                        ? "Not yet"
+                        : `${cell.level ? cell.level.t : "Not rated"} — tap to change`
+                    }
+                    aria-label={`${row.habit.name} on ${cell.date.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}${cell.level ? `: ${cell.level.t}` : ": not rated"}`}
+                    onClick={() => onPick(row.habit.id, dayKey(cell.date))}
                   >
                     <span>{cell.date.toLocaleDateString(undefined, { weekday: "short" }).slice(0, 2)}</span>
                     <b aria-hidden="true">
                       {cell.level ? cell.level.f : cell.future ? "" : "–"}
                     </b>
                     <em>{cell.score !== null ? `${cell.score}%` : ""}</em>
-                  </div>
+                  </button>
                 ))}
               </div>
             </div>
           ))}
         </div>
       )}
+
+      <p className="note">Tap any past day to change its rating.</p>
 
       <div className="sheet-actions end">
         <button type="button" className="text-btn" onClick={onClose}>

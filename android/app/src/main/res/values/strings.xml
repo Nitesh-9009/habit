@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Daily Habits</string>
+    <string name="title_activity_main">Daily Habits</string>
+    <string name="package_name">app.dailyhabits.tracker</string>
+    <string name="custom_url_scheme">app.dailyhabits.tracker</string>
+</resources>

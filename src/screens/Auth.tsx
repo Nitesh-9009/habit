@@ -5,39 +5,68 @@ import type { User } from "../types";
 
 type Props = { onSignedIn: (user: User) => void };
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
 export function Auth({ onSignedIn }: Props) {
   const [mode, setMode] = useState<"in" | "up">("in");
-  const [username, setUsername] = useState("");
-  const [passcode, setPasscode] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
   function switchMode(next: "in" | "up") {
     setMode(next);
     setError("");
+    setNotice("");
+    setConfirm("");
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const name = username.trim().toLowerCase();
-    if (!name || !passcode) {
-      setError("Enter a username and a passcode.");
+    const address = email.trim();
+
+    if (!address || !password) {
+      setError("Enter your email and password.");
       return;
     }
-    if (passcode.length < 4) {
-      setError("Use a passcode with at least 4 characters.");
-      return;
+    if (mode === "up") {
+      if (!EMAIL_RE.test(address)) {
+        setError("Enter a valid email address.");
+        return;
+      }
+      if (password.length < 6) {
+        setError("Use a password with at least 6 characters.");
+        return;
+      }
+      if (password !== confirm) {
+        setError("The two passwords do not match.");
+        return;
+      }
     }
 
     setBusy(true);
     setError("");
+    setNotice("");
     try {
-      const result =
-        mode === "up"
-          ? await api.register(name, passcode)
-          : await api.login(name, passcode);
-      setPasscode("");
-      onSignedIn(result.user);
+      if (mode === "up") {
+        const result = await api.register(address, password);
+        if (result.pending) {
+          setPassword("");
+          setConfirm("");
+          setMode("in");
+          setNotice(result.message || "Check your email to confirm your account.");
+          return;
+        }
+        if (!result.user) throw new ApiError(500, "Could not create the account. Try again.");
+        onSignedIn(result.user);
+      } else {
+        const result = await api.login(address, password);
+        onSignedIn(result.user);
+      }
+      setPassword("");
+      setConfirm("");
     } catch (requestError) {
       setError(
         requestError instanceof ApiError
@@ -49,6 +78,8 @@ export function Auth({ onSignedIn }: Props) {
     }
   }
 
+  const label = mode === "up" ? "Create account" : "Sign in";
+
   return (
     <main className="auth">
       <div className="auth-card">
@@ -59,7 +90,9 @@ export function Auth({ onSignedIn }: Props) {
 
         <h1>Build habits that stick.</h1>
         <p className="auth-sub">
-          Sign in to see today&rsquo;s habits and your streaks.
+          {mode === "up"
+            ? "Create an account to start tracking your habits."
+            : "Sign in to see today’s habits and your streaks."}
         </p>
 
         <div className="tabs" role="tablist" aria-label="Account">
@@ -83,30 +116,47 @@ export function Auth({ onSignedIn }: Props) {
 
         <form onSubmit={submit} noValidate>
           <div className="field">
-            <label htmlFor="username">Username</label>
+            <label htmlFor="email">Email</label>
             <input
-              id="username"
-              name="username"
-              type="text"
-              autoComplete="username"
+              id="email"
+              name="email"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
               autoCapitalize="none"
               spellCheck={false}
-              value={username}
-              onChange={(event) => setUsername(event.target.value)}
+              placeholder="you@example.com"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
             />
           </div>
 
           <div className="field">
-            <label htmlFor="passcode">Passcode</label>
+            <label htmlFor="password">Password</label>
             <input
-              id="passcode"
-              name="passcode"
+              id="password"
+              name="password"
               type="password"
               autoComplete={mode === "in" ? "current-password" : "new-password"}
-              value={passcode}
-              onChange={(event) => setPasscode(event.target.value)}
+              placeholder={mode === "up" ? "At least 6 characters" : undefined}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
             />
           </div>
+
+          {mode === "up" ? (
+            <div className="field">
+              <label htmlFor="confirm">Confirm password</label>
+              <input
+                id="confirm"
+                name="confirm"
+                type="password"
+                autoComplete="new-password"
+                value={confirm}
+                onChange={(event) => setConfirm(event.target.value)}
+              />
+            </div>
+          ) : null}
 
           {error ? (
             <p className="form-error" role="alert">
@@ -114,14 +164,20 @@ export function Auth({ onSignedIn }: Props) {
             </p>
           ) : null}
 
+          {notice ? (
+            <p className="form-notice" role="status">
+              {notice}
+            </p>
+          ) : null}
+
           <button className="btn primary block" type="submit" disabled={busy}>
-            {busy ? "One moment…" : mode === "in" ? "Sign in" : "Create account"}
+            {busy ? "One moment…" : label}
           </button>
         </form>
 
         <p className="note">
-          Your habits are stored in a SQLite database on your own server and sync
-          across every device you sign in from.
+          Accounts are stored in Supabase. Your habits sync across every device you
+          sign in from.
         </p>
       </div>
     </main>

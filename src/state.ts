@@ -3,6 +3,13 @@ import type { Entry, Habit, Level, LocalState } from "./types";
 const PREFIX = "daily-habits:v1";
 const DEVICE_KEY = `${PREFIX}:device`;
 
+const STARTER_HABITS: [string, string][] = [
+  ["💧", "Drink 8 glasses of water"],
+  ["🚶", "Walk for 30 minutes"],
+  ["📖", "Read 20 pages"],
+  ["🧘", "Meditate for 10 minutes"],
+];
+
 export const LEVELS: Level[] = [
   { v: 0, f: "😶", t: "Skipped" },
   { v: 25, f: "🌱", t: "A little" },
@@ -42,6 +49,38 @@ export function loadState(username: string): LocalState {
   } catch {
     return emptyState();
   }
+}
+
+/**
+ * Give a brand-new on-device account the same starter habits a fresh sign-up
+ * gets from the server. Runs once per device; deleting them all stays deleted.
+ */
+export function seedIfEmpty(
+  state: LocalState,
+  username: string,
+  device: string,
+): LocalState {
+  if (state.habits.length || Object.keys(state.entries).length) return state;
+
+  const seededKey = `${PREFIX}:seeded:${username}`;
+  try {
+    if (localStorage.getItem(seededKey)) return state;
+  } catch {
+    // No storage: seed in memory.
+  }
+
+  const stamp = nextTimestamp();
+  const habits = STARTER_HABITS.map(([emoji, name], index) =>
+    makeHabit(name, emoji, index + 1, device, stamp + index, `seed-${index + 1}`),
+  );
+
+  try {
+    localStorage.setItem(seededKey, "1");
+  } catch {
+    // ignore
+  }
+
+  return { ...state, habits };
 }
 
 export function saveState(username: string, state: LocalState): void {

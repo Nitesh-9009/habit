@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, FormEvent } from "react";
 import { api, ApiError } from "../api";
+import { dayScores, mean, rangeDays } from "../analytics";
 import { BellIcon, MoonIcon, SunIcon } from "../components/Icons";
+import { InstallSheet } from "../components/InstallSheet";
 import { RateSheet } from "../components/RateSheet";
+import { ReportSheet } from "../components/ReportSheet";
+import { Analysis } from "./Analysis";
 import { RemindersSheet } from "../components/RemindersSheet";
 import { WeekSheet } from "../components/WeekSheet";
+import { isNativeApp } from "../platform";
 import {
   activeHabits as selectActive,
   dayKey,
@@ -22,6 +27,7 @@ import {
   nextTimestamp,
   saveState,
   scoreOf,
+  seedIfEmpty,
   streakOf,
   weekDays,
 } from "../state";
@@ -36,15 +42,25 @@ import type {
 } from "../types";
 
 type SheetState =
-  | { type: "rate"; habitId: string }
+  | { type: "rate"; habitId: string; day: string }
   | { type: "week" }
+  | { type: "report" }
   | { type: "reminders" }
+  | { type: "install" }
   | null;
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
   userChoice?: Promise<{ outcome: string }>;
 };
+
+function isStandalone(): boolean {
+  if (typeof window === "undefined") return false;
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true
+  );
+}
 
 type Props = {
   user: User;
@@ -55,12 +71,18 @@ type Props = {
 };
 
 export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Props) {
-  const [state, setState] = useState<LocalState>(() => loadState(user.username));
+  const native = isNativeApp();
+  const [state, setState] = useState<LocalState>(() => {
+    const saved = loadState(user.username);
+    return native ? seedIfEmpty(saved, user.username, getDeviceId()) : saved;
+  });
   const [status, setStatus] = useState<SyncStatus>("idle");
   const [lastSynced, setLastSynced] = useState<number | null>(null);
   const [sheet, setSheet] = useState<SheetState>(null);
+  const [view, setView] = useState<"today" | "insights">("today");
   const [now, setNow] = useState(() => new Date());
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
+  const [installed, setInstalled] = useState(isStandalone);
   const [emoji, setEmoji] = useState("✨");
   const [name, setName] = useState("");
   const [signingOut, setSigningOut] = useState(false);
@@ -73,6 +95,8 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
 
   const sync = useCallback(
     async (options?: { silent?: boolean }) => {
+      // The installed app keeps every habit on the phone; there is no server.
+      if (native) return;
       if (inFlight.current) return;
       if (typeof navigator !== "undefined" && !navigator.onLine) {
         setStatus("offline");
@@ -137,7 +161,7 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
         }
       }
     },
-    [notify, onSignOut],
+    [notify, onSignOut, native],
   );
 
   const dirtySig = dirtySignature(state);
@@ -156,8 +180,13 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
       event.preventDefault();
       setInstallPrompt(event as InstallPromptEvent);
     };
+    const installedHandler = () => setInstalled(true);
     window.addEventListener("beforeinstallprompt", handler);
-    return () => window.removeEventListener("beforeinstallprompt", handler);
+    window.addEventListener("appinstalled", installedHandler);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handler);
+      window.removeEventListener("appinstalled", installedHandler);
+    };
   }, []);
 
   useEffect(() => {
@@ -214,11 +243,22 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
     ? Math.round((elapsed.reduce((total, rate) => total + rate, 0) / elapsed.length) * 100)
     : 0;
 
+  const last7 = useMemo(
+    () => dayScores(state, habits, rangeDays(now, 7)),
+    [state, habits, now],
+  );
+  const last21 = useMemo(
+    () => dayScores(state, habits, rangeDays(now, 21)),
+    [state, habits, now],
+  );
+  const last7Average = mean(last7.map((score) => score.pct)) ?? 0;
+  const last21Average = mean(last21.map((score) => score.pct)) ?? 0;
+  const last21Rated = last21.filter((score) => score.pct !== null).length;
+
   const rateTarget =
     sheet?.type === "rate" ? habits.find((habit) => habit.id === sheet.habitId) : undefined;
 
-  function rateHabit(habitId: string, value: number | null) {
-    const day = dayKey(new Date());
+  function rateHabit(habitId: string, day: string, value: number | null) {
     const stamp = nextTimestamp();
     setState((previous) => {
       const key = entryKey(habitId, day);
@@ -309,10 +349,17 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
     }
   }
 
-  async function install() {
-    if (!installPrompt) return;
+  async function install(): Promise<boolean> {
+    if (!installPrompt) return false;
     await installPrompt.prompt();
+    const choice = installPrompt.userChoice ? await installPrompt.userChoice : null;
     setInstallPrompt(null);
+    const accepted = choice ? choice.outcome === "accepted" : false;
+    if (accepted) {
+      setInstalled(true);
+      notify("Installed — open Daily Habits from your home screen or app list.");
+    }
+    return accepted;
   }
 
   const longDate = now.toLocaleDateString(undefined, {
@@ -343,6 +390,8 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
           <span>Habits</span>
         </div>
         <div className="topbar-actions">
+          {native ? null : (
+          <>
           <button
             className="icon-btn"
             type="button"
@@ -351,6 +400,7 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
           >
             <BellIcon />
           </button>
+          </> )}
           <button
             className="icon-btn"
             type="button"
@@ -359,6 +409,7 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
           >
             {theme === "dark" ? <SunIcon /> : <MoonIcon />}
           </button>
+          {native ? null : (
           <button
             className="text-btn signout"
             type="button"
@@ -367,14 +418,44 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
           >
             {signingOut ? "Signing out…" : "Sign out"}
           </button>
+          )}
         </div>
       </header>
 
+      <nav className="viewtabs" aria-label="Views">
+        <button
+          type="button"
+          aria-current={view === "today" ? "page" : undefined}
+          onClick={() => setView("today")}
+        >
+          Today
+        </button>
+        <button
+          type="button"
+          aria-current={view === "insights" ? "page" : undefined}
+          onClick={() => setView("insights")}
+        >
+          Insights
+        </button>
+      </nav>
+
       <main className="page">
+        {view === "insights" ? (
+          <Analysis
+            state={state}
+            habits={habits}
+            now={now}
+            name={user.name || user.username}
+            notify={notify}
+            onPulled={() => void sync()}
+            localOnly={native}
+          />
+        ) : (
+          <>
         <section className="intro">
           <p className="eyebrow">{longDate}</p>
           <h1>
-            {greeting(now)}, {user.username}.
+            {greeting(now)}, {user.name || user.username}.
           </h1>
         </section>
 
@@ -439,6 +520,27 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
                   <span>%</span>
                 </dd>
               </div>
+              <div>
+                <dt>Last 7 days</dt>
+                <dd>
+                  {last7Average}
+                  <span>%</span>
+                </dd>
+              </div>
+              <div>
+                <dt>Last 21 days</dt>
+                <dd>
+                  {last21Average}
+                  <span>%</span>
+                </dd>
+              </div>
+              <div>
+                <dt>Rated</dt>
+                <dd>
+                  {last21Rated}
+                  <span>of 21</span>
+                </dd>
+              </div>
             </dl>
           </div>
         </section>
@@ -474,7 +576,10 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
               Weekly summary
             </button>
           </div>
-          <p className="section-sub">Streaks count days rated Half or higher.</p>
+          <p className="section-sub">
+            Streaks count days rated Half or higher. Open a habit and change the day
+            to catch up on a missed one.
+          </p>
 
           <ul className="habit-list">
             {habits.length === 0 ? (
@@ -490,7 +595,7 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
                       className="check"
                       type="button"
                       style={{ "--p": score ?? 0 } as CSSProperties}
-                      onClick={() => setSheet({ type: "rate", habitId: habit.id })}
+                      onClick={() => setSheet({ type: "rate", habitId: habit.id, day: todayKey })}
                       aria-label={`Rate ${habit.name} for today${
                         level ? ` (currently ${level.t})` : ""
                       }`}
@@ -561,6 +666,8 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
             </button>
           </form>
         </section>
+          </>
+        )}
       </main>
 
       <footer className="page-foot">
@@ -569,11 +676,23 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
           <span>{syncLabel}</span>
         </div>
         <div className="foot-actions">
-          {installPrompt ? (
-            <button className="text-btn" type="button" onClick={() => void install()}>
+          {!installed && !native ? (
+            <button
+              className="text-btn"
+              type="button"
+              onClick={() => setSheet({ type: "install" })}
+            >
               Install app
             </button>
           ) : null}
+          <button
+            className="text-btn"
+            type="button"
+            onClick={() => setSheet({ type: "report" })}
+          >
+            Export report
+          </button>
+          {native ? null : (
           <button
             className="text-btn"
             type="button"
@@ -581,15 +700,18 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
           >
             Reminders
           </button>
+          )}
         </div>
       </footer>
 
       {sheet?.type === "rate" && rateTarget ? (
         <RateSheet
           habit={rateTarget}
-          score={scoreOf(state, rateTarget.id, todayKey)}
-          onRate={(value) => {
-            rateHabit(rateTarget.id, value);
+          day={sheet.day}
+          todayKey={todayKey}
+          state={state}
+          onRate={(value, day) => {
+            rateHabit(rateTarget.id, day, value);
             setSheet(null);
           }}
           onClose={() => setSheet(null)}
@@ -597,11 +719,36 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
       ) : null}
 
       {sheet?.type === "week" ? (
-        <WeekSheet state={state} habits={habits} now={now} onClose={() => setSheet(null)} />
+        <WeekSheet
+          state={state}
+          habits={habits}
+          now={now}
+          onPick={(habitId, day) => setSheet({ type: "rate", habitId, day })}
+          onClose={() => setSheet(null)}
+        />
+      ) : null}
+
+      {sheet?.type === "report" ? (
+        <ReportSheet
+          state={state}
+          habits={habits}
+          now={now}
+          name={user.name || user.username}
+          onClose={() => setSheet(null)}
+        />
       ) : null}
 
       {sheet?.type === "reminders" ? (
         <RemindersSheet onClose={() => setSheet(null)} notify={notify} />
+      ) : null}
+
+      {sheet?.type === "install" ? (
+        <InstallSheet
+          canInstall={installPrompt !== null}
+          installed={installed}
+          onInstall={install}
+          onClose={() => setSheet(null)}
+        />
       ) : null}
     </div>
   );

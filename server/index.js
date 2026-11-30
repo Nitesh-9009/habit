@@ -1,5 +1,5 @@
+import "./env.js";
 import express from "express";
-import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { db } from "./db.js";
@@ -8,12 +8,13 @@ import {
   clearCookie,
   createSession,
   destroySession,
-  hashPasscode,
   requireUser,
   sessionCookie,
   verifyPasscode,
 } from "./auth.js";
+import { signInWithPassword, signUpWithPassword } from "./supabase.js";
 import { mergeChanges, seedHabits } from "./sync.js";
+import { backupUser, cloudStatus, restoreUser } from "./cloud.js";
 import {
   configureVapid,
   sendTest,
@@ -49,70 +50,127 @@ setInterval(() => {
   for (const [key, entry] of attempts) if (entry.reset < now) attempts.delete(key);
 }, 60_000).unref();
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function normalizeEmail(value) {
+  return String(value || "").normalize("NFKC").trim().toLowerCase();
+}
+
 function normalizeUsername(value) {
   return String(value || "").normalize("NFKC").trim().toLowerCase();
 }
 
 function publicUser(user) {
-  return { id: user.id, username: user.username };
+  const name = user.username.includes("@")
+    ? user.username.split("@")[0]
+    : user.username;
+  return { id: user.id, username: user.username, name };
+}
+
+/**
+ * The local SQLite row that owns this account's habits. Accounts created by
+ * Supabase Auth get a row keyed by their Supabase user id; a pre-existing
+ * username account with the same name keeps its history instead of a copy.
+ */
+function ensureLocalUser(id, username) {
+  const byId = db.prepare("SELECT * FROM users WHERE id = ?").get(id);
+  if (byId) return byId;
+
+  const byName = db.prepare("SELECT * FROM users WHERE username = ?").get(username);
+  if (byName) return byName;
+
+  db.prepare(
+    "INSERT INTO users (id, username, pass_hash, pass_salt, created_at) VALUES (?, ?, '', '', ?)",
+  ).run(id, username, Date.now());
+  seedHabits(id);
+  return { id, username };
+}
+
+function authFailure(res, error, fallbackStatus) {
+  const status =
+    error?.status === 429 ? 429 : error?.status >= 500 || !error?.status ? 502 : fallbackStatus;
+  return res.status(status).json({ error: error?.message || "Sign-in failed." });
 }
 
 // --- auth --------------------------------------------------------------------
-app.post("/api/auth/register", (req, res) => {
-  const username = normalizeUsername(req.body?.username);
-  const passcode = String(req.body?.passcode || "");
+// Accounts live in Supabase Auth (email + password). SQLite keeps the per-user
+// habit data, and the session cookie works exactly as before.
+app.post("/api/auth/register", async (req, res) => {
+  const email = normalizeEmail(req.body?.email);
+  const password = String(req.body?.password || "");
 
-  if (!username || !passcode) {
-    return res.status(400).json({ error: "Enter a username and a passcode." });
+  if (!EMAIL_RE.test(email)) {
+    return res.status(400).json({ error: "Enter a valid email address." });
   }
-  if (passcode.length < 4) {
-    return res.status(400).json({ error: "Use a passcode with at least 4 characters." });
+  if (password.length < 6) {
+    return res.status(400).json({ error: "Use a password with at least 6 characters." });
   }
-  if (!/^[a-z0-9][a-z0-9._-]{1,23}$/.test(username)) {
-    return res.status(400).json({
-      error: "Use 2–24 characters: letters, numbers, dots, dashes or underscores.",
+  if (throttled(`reg:${req.ip}:${email}`)) {
+    return res.status(429).json({ error: "Too many attempts. Try again in a few minutes." });
+  }
+
+  let result;
+  try {
+    result = await signUpWithPassword(email, password);
+  } catch (error) {
+    console.warn(`[auth] signup failed for ${email}:`, error?.message);
+    return authFailure(res, error, 400);
+  }
+
+  if (!result.session?.user) {
+    // The project has "Confirm email" turned on, so Supabase sent a link
+    // instead of a session. The client shows this message.
+    return res.status(202).json({
+      pending: true,
+      message: `Almost there. Supabase emailed a confirmation link to ${email}. Open it, then sign in.`,
     });
   }
-  if (throttled(`reg:${req.ip}:${username}`)) {
-    return res.status(429).json({ error: "Too many attempts. Try again in a few minutes." });
-  }
 
-  const existing = db.prepare("SELECT id FROM users WHERE username = ?").get(username);
-  if (existing) {
-    return res.status(409).json({ error: "That username is taken. Try signing in instead." });
-  }
-
-  const { salt, hash } = hashPasscode(passcode);
-  const id = randomUUID();
-  db.prepare(
-    "INSERT INTO users (id, username, pass_hash, pass_salt, created_at) VALUES (?, ?, ?, ?, ?)",
-  ).run(id, username, hash, salt, Date.now());
-  seedHabits(id);
-
-  const token = createSession(db, id);
+  const user = ensureLocalUser(result.session.user.id, email);
+  const token = createSession(db, user.id);
   res.setHeader("Set-Cookie", sessionCookie(req, token));
-  res.status(201).json({ user: publicUser({ id, username }) });
+  res.status(201).json({ user: publicUser(user) });
 });
 
-app.post("/api/auth/login", (req, res) => {
-  const username = normalizeUsername(req.body?.username);
-  const passcode = String(req.body?.passcode || "");
+app.post("/api/auth/login", async (req, res) => {
+  const identifier = String(req.body?.email || "").normalize("NFKC").trim();
+  const password = String(req.body?.password || "");
 
-  if (!username || !passcode) {
-    return res.status(400).json({ error: "Enter a username and a passcode." });
+  if (!identifier || !password) {
+    return res.status(400).json({ error: "Enter your email and password." });
   }
-  if (passcode.length < 4) {
-    return res.status(400).json({ error: "Use a passcode with at least 4 characters." });
+
+  // Legacy accounts created before Supabase sign-in used a username + passcode.
+  if (!identifier.includes("@")) {
+    const username = normalizeUsername(identifier);
+    const user = db.prepare("SELECT * FROM users WHERE username = ?").get(username);
+    if (!user?.pass_hash || !verifyPasscode(password, user.pass_salt, user.pass_hash)) {
+      return res.status(401).json({ error: "Username or passcode is incorrect." });
+    }
+    const token = createSession(db, user.id);
+    res.setHeader("Set-Cookie", sessionCookie(req, token));
+    return res.json({ user: publicUser(user) });
   }
-  if (throttled(`login:${req.ip}:${username}`)) {
+
+  const email = normalizeEmail(identifier);
+  if (throttled(`login:${req.ip}:${email}`)) {
     return res.status(429).json({ error: "Too many attempts. Try again in a few minutes." });
   }
 
-  const user = db.prepare("SELECT * FROM users WHERE username = ?").get(username);
-  if (!user || !verifyPasscode(passcode, user.pass_salt, user.pass_hash)) {
-    return res.status(401).json({ error: "Username or passcode is incorrect." });
+  let result;
+  try {
+    result = await signInWithPassword(email, password);
+  } catch (error) {
+    console.warn(`[auth] login failed for ${email}:`, error?.message);
+    return authFailure(res, error, 401);
   }
 
+  const supabaseUser = result.session?.user;
+  if (!supabaseUser) {
+    return res.status(401).json({ error: "Email or password is incorrect." });
+  }
+
+  const user = ensureLocalUser(supabaseUser.id, email);
   const token = createSession(db, user.id);
   res.setHeader("Set-Cookie", sessionCookie(req, token));
   res.json({ user: publicUser(user) });
@@ -136,6 +194,9 @@ app.post("/api/sync", requireUser, (req, res) => {
     const result = mergeChanges(req.user.id, req.body || {});
     res.setHeader("Cache-Control", "no-store");
     res.json(result);
+    // Mirror the new state into Supabase. Throttled, and it never blocks or
+    // fails the sync response.
+    void backupUser(req.user.id);
   } catch (error) {
     console.error("[sync] failed:", error);
     res.status(500).json({ error: "Sync failed." });
@@ -193,6 +254,22 @@ app.post("/api/push/test", requireUser, async (req, res) => {
   const ok = await sendTest(db, req.user.id, endpoint);
   if (!ok) return res.status(502).json({ error: "The push service rejected the message." });
   res.json({ ok: true });
+});
+
+// --- cloud backup (Supabase) -------------------------------------------------
+app.get("/api/cloud/status", requireUser, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json(await cloudStatus(req.user.id));
+});
+
+app.post("/api/cloud/backup", requireUser, async (req, res) => {
+  const result = await backupUser(req.user.id, { force: true });
+  res.status(result.ok ? 200 : 502).json(result);
+});
+
+app.post("/api/cloud/restore", requireUser, async (req, res) => {
+  const result = await restoreUser(req.user.id);
+  res.status(result.ok ? 200 : 502).json(result);
 });
 
 app.get("/api/health", (_req, res) => res.json({ ok: true }));

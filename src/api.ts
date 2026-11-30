@@ -49,16 +49,18 @@ export type PushSubscriptionPayload = {
 export const api = {
   me: () => request<{ user: User }>("/api/auth/me"),
 
-  login: (username: string, passcode: string) =>
+  login: (email: string, password: string) =>
     request<{ user: User }>("/api/auth/login", {
       method: "POST",
-      body: JSON.stringify({ username, passcode }),
+      body: JSON.stringify({ email, password }),
     }),
 
-  register: (username: string, passcode: string) =>
-    request<{ user: User }>("/api/auth/register", {
+  // A project with "Confirm email" enabled answers 202/pending instead of a
+  // session, so the caller shows the confirmation message.
+  register: (email: string, password: string) =>
+    request<{ user?: User; pending?: boolean; message?: string }>("/api/auth/register", {
       method: "POST",
-      body: JSON.stringify({ username, passcode }),
+      body: JSON.stringify({ email, password }),
     }),
 
   logout: () => request<{ ok: true }>("/api/auth/logout", { method: "POST" }),
@@ -103,4 +105,32 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ endpoint }),
     }),
+
+  cloudStatus: () =>
+    request<{
+      configured: boolean;
+      ok: boolean;
+      hasBackup?: boolean;
+      updatedAt?: string | null;
+      habitCount?: number;
+      entryCount?: number;
+      code?: string;
+      message?: string;
+    }>("/api/cloud/status"),
+
+  cloudBackup: () =>
+    request<{ ok: boolean; habits?: number; entries?: number; updatedAt?: string; message?: string }>(
+      "/api/cloud/backup",
+      { method: "POST" },
+    ),
+
+  cloudRestore: () =>
+    request<{
+      ok: boolean;
+      applied?: number;
+      habitCount?: number;
+      entryCount?: number;
+      updatedAt?: string;
+      message?: string;
+    }>("/api/cloud/restore", { method: "POST" }),
 };
