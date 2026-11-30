@@ -8,7 +8,7 @@
  */
 
 import { entryKey, loadState, saveState } from "./state";
-import type { Entry, Habit, LocalState, User } from "./types";
+import type { Entry, Habit, LocalState, Reward, User } from "./types";
 
 const SUPABASE_URL = "https://sjpdankdsldlroyngake.supabase.co";
 const SUPABASE_KEY = "sb_publishable_KGwRGjJc9bJyO8TEsbGNBQ_Ps3yITcH";
@@ -251,7 +251,12 @@ type BackupRow = {
   username: string;
   habit_count: number;
   entry_count: number;
-  state: { habits?: Habit[]; entries?: Entry[]; cursor?: number } | null;
+  state: {
+    habits?: Habit[];
+    entries?: Entry[];
+    rewards?: Reward[];
+    cursor?: number;
+  } | null;
   updated_at: string;
 };
 
@@ -329,7 +334,12 @@ export async function cloudBackup(): Promise<{
     username: session.user.email,
     habit_count: state.habits.length,
     entry_count: entries.length,
-    state: { habits: state.habits, entries, cursor: state.cursor },
+    state: {
+      habits: state.habits,
+      entries,
+      rewards: state.rewards,
+      cursor: state.cursor,
+    },
     updated_at: new Date().toISOString(),
   };
 
@@ -379,9 +389,16 @@ export async function cloudRestore(): Promise<{
       entries[entryKey(entry.habitId, entry.day)] = { ...entry, dirty: false };
     }
 
+    // Backups written by the website's server carry no rewards: keep the ones
+    // already on this phone instead of wiping them.
+    const rewards = Array.isArray(row.state?.rewards)
+      ? row.state.rewards
+      : loadState(source.username).rewards;
+
     const next: LocalState = {
       habits: habits.map((habit) => ({ ...habit, dirty: false })),
       entries,
+      rewards,
       cursor: Number(row.state?.cursor ?? 0) || 0,
     };
 

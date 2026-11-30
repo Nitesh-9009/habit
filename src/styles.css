@@ -1861,3 +1861,158 @@ button:disabled {
   font-size: 10.5px;
   text-align: center;
 }
+
+/* ---------- rewards ---------- */
+.head-actions {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.rewards-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 14px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.reward {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.reward.is-unlocked {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.reward.is-claimed {
+  opacity: 0.72;
+}
+
+.reward-emoji {
+  font-size: 22px;
+  line-height: 1.2;
+}
+
+.reward-main {
+  min-width: 0;
+}
+
+.reward-title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.reward-meta {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.reward-track {
+  display: block;
+  height: 6px;
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.reward-track i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.3s ease;
+}
+
+.reward-progress {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.reward-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.reward-claim {
+  height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+.reward-badge {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.reward-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.reward-form-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.reward-form-row {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.reward-form-row:last-of-type {
+  grid-template-columns: minmax(0, 1fr) 120px;
+}
+
+.reward-form input,
+.reward-form select {
+  min-width: 0;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 15px;
+}
+
+.reward-form input:focus,
+.reward-form select:focus {
+  border-color: var(--ink);
+  outline: none;
+}
+
+.reward-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.reward-field-days {
+  max-width: 120px;
+}

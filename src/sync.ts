@@ -64,5 +64,6 @@ export function mergeSync(
     }
   }
 
-  return { habits, entries, cursor: response.cursor };
+  // Rewards stay on the device: the server does not sync them.
+  return { habits, entries, rewards: previous.rewards, cursor: response.cursor };
 }

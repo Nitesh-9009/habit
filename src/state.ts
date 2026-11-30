@@ -1,4 +1,4 @@
-import type { Entry, Habit, Level, LocalState } from "./types";
+import type { Entry, Habit, Level, LocalState, Reward } from "./types";
 
 const PREFIX = "daily-habits:v1";
 const DEVICE_KEY = `${PREFIX}:device`;
@@ -32,7 +32,7 @@ export function deviceId(): string {
 }
 
 export function emptyState(): LocalState {
-  return { habits: [], entries: {}, cursor: 0 };
+  return { habits: [], entries: {}, rewards: [], cursor: 0 };
 }
 
 export function loadState(username: string): LocalState {
@@ -44,6 +44,7 @@ export function loadState(username: string): LocalState {
     return {
       habits: parsed.habits,
       entries: parsed.entries && typeof parsed.entries === "object" ? parsed.entries : {},
+      rewards: Array.isArray(parsed.rewards) ? parsed.rewards : [],
       cursor: Number(parsed.cursor) || 0,
     };
   } catch {
@@ -209,6 +210,25 @@ export function makeHabit(
     deviceId: device,
     rev: 0,
     dirty: true,
+  };
+}
+
+export function makeReward(
+  input: { habitId: string; title: string; emoji: string; days: number },
+  device: string,
+  timestamp: number,
+  id: string,
+): Reward {
+  return {
+    id,
+    habitId: input.habitId,
+    title: input.title.trim(),
+    emoji: input.emoji.trim() || "🎁",
+    days: Math.min(365, Math.max(1, Math.round(input.days))),
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    claimedAt: null,
+    deviceId: device,
   };
 }
 

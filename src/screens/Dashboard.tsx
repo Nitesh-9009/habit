@@ -6,6 +6,7 @@ import { BellIcon, MoonIcon, SunIcon } from "../components/Icons";
 import { InstallSheet } from "../components/InstallSheet";
 import { RateSheet } from "../components/RateSheet";
 import { ReportSheet } from "../components/ReportSheet";
+import { RewardsSheet } from "../components/RewardsSheet";
 import { Analysis } from "./Analysis";
 import { RemindersSheet } from "../components/RemindersSheet";
 import { NativeRemindersSheet } from "../components/NativeRemindersSheet";
@@ -13,6 +14,7 @@ import { WeekSheet } from "../components/WeekSheet";
 import { isNativeApp, LEGACY_LOCAL_USERNAME } from "../platform";
 import { bindCloudSource, cloudBackup, cloudRestore } from "../cloudClient";
 import { syncReminderOnLaunch } from "../nativeReminders";
+import { readyRewardCount } from "../rewards";
 import {
   activeHabits as selectActive,
   dayKey,
@@ -27,6 +29,7 @@ import {
   loadState,
   makeEntry,
   makeHabit,
+  makeReward,
   nextTimestamp,
   saveState,
   scoreOf,
@@ -49,6 +52,7 @@ type SheetState =
   | { type: "week" }
   | { type: "report" }
   | { type: "reminders" }
+  | { type: "rewards" }
   | { type: "install" }
   | null;
 
@@ -291,6 +295,7 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
         scores.reduce<number>((total, score) => total + (score ?? 0), 0) / habits.length,
       )
     : 0;
+  const readyRewards = readyRewardCount(state, todayKey);
   const bestStreak = habits.reduce(
     (best, habit) => Math.max(best, streakOf(state, habit.id, todayKey)),
     0,
@@ -396,6 +401,52 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
             }
           : habit,
       ),
+    }));
+  }
+
+  function addReward(input: {
+    habitId: string;
+    title: string;
+    emoji: string;
+    days: number;
+  }) {
+    const timestamp = nextTimestamp();
+    const id =
+      typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `r-${timestamp}`;
+
+    setState((previous) => ({
+      ...previous,
+      rewards: [
+        ...previous.rewards,
+        makeReward(input, deviceRef.current, timestamp, id),
+      ],
+    }));
+    notify(`Reward added: ${input.emoji} ${input.title.trim()}.`);
+  }
+
+  function claimReward(reward: { id: string; title: string; emoji: string }) {
+    const stamp = nextTimestamp();
+    setState((previous) => ({
+      ...previous,
+      rewards: previous.rewards.map((item) =>
+        item.id === reward.id
+          ? {
+              ...item,
+              claimedAt: Math.max(stamp, item.updatedAt + 1),
+              updatedAt: Math.max(stamp, item.updatedAt + 1),
+            }
+          : item,
+      ),
+    }));
+    notify(`${reward.emoji} ${reward.title} — earned. Enjoy it.`);
+  }
+
+  function removeReward(rewardId: string) {
+    setState((previous) => ({
+      ...previous,
+      rewards: previous.rewards.filter((item) => item.id !== rewardId),
     }));
   }
 
@@ -637,9 +688,22 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
         <section className="today">
           <div className="section-head">
             <h2>Today</h2>
-            <button className="text-btn" type="button" onClick={() => setSheet({ type: "week" })}>
-              Weekly summary
-            </button>
+            <div className="head-actions">
+              <button
+                className="text-btn"
+                type="button"
+                onClick={() => setSheet({ type: "rewards" })}
+              >
+                Rewards{readyRewards ? ` · ${readyRewards}` : ""}
+              </button>
+              <button
+                className="text-btn"
+                type="button"
+                onClick={() => setSheet({ type: "week" })}
+              >
+                Weekly summary
+              </button>
+            </div>
           </div>
           <p className="section-sub">
             Streaks count days rated Half or higher. Open a habit and change the day
@@ -787,6 +851,18 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify }: Pro
           habits={habits}
           now={now}
           onPick={(habitId, day) => setSheet({ type: "rate", habitId, day })}
+          onClose={() => setSheet(null)}
+        />
+      ) : null}
+
+      {sheet?.type === "rewards" ? (
+        <RewardsSheet
+          state={state}
+          habits={habits}
+          now={now}
+          onAdd={addReward}
+          onClaim={claimReward}
+          onRemove={removeReward}
           onClose={() => setSheet(null)}
         />
       ) : null}

@@ -131,6 +131,9 @@ Added for this version:
 - **Push notifications** — VAPID web push, one reminder per local day at a time
   you choose, plus a test button. Works in Chrome/Edge/Firefox/Android and in
   installed PWAs on iOS 16.4+.
+- **Rewards** — promise yourself a prize for a habit ("new running shoes after
+  7 days"); the reward shows how far the streak has come, then unlocks and can
+  be claimed. Works on the website and in the Android app.
 - **Insights** — a second screen with a 30/90-day score trend, weekday
   patterns, per-habit averages and how each habit moved against the previous
   period, plus plain-language takeaways.

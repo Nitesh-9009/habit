@@ -24,9 +24,24 @@ export type Entry = {
   dirty?: boolean;
 };
 
+export type Reward = {
+  id: string;
+  /** The habit whose streak unlocks the reward. */
+  habitId: string;
+  title: string;
+  emoji: string;
+  /** Consecutive days rated Half or higher to unlock it. */
+  days: number;
+  createdAt: number;
+  updatedAt: number;
+  claimedAt: number | null;
+  deviceId: string;
+};
+
 export type LocalState = {
   habits: Habit[];
   entries: Record<string, Entry>;
+  rewards: Reward[];
   cursor: number;
 };
 
