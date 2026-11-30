@@ -1,5 +1,10 @@
 # Daily Habits
 
+**[⬇︎ Download the Android app (APK)](https://github.com/Nitesh-9009/habit/releases/latest/download/app-debug.apk)**
+— tap it on the phone, allow installs from your browser once, and it is installed
+as **Daily Habits**. It runs entirely on the phone, no sign-in. See
+[Android app (APK)](#android-app-apk) below for details.
+
 A minimal daily habit tracker that runs as an installable app on phones and as a
 website on desktop. It keeps working offline, syncs through a small Node server
 with a SQLite database, resolves conflicting edits deterministically, and can
