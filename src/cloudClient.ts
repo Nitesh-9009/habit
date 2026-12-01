@@ -1,5 +1,5 @@
 /**
- * Supabase client for the installed Android app.
+ * Supabase client for the installed app (Android and iOS).
  *
  * The website talks to its own Node server, which is not reachable from a
  * phone, so the app speaks to Supabase directly: Supabase Auth for accounts and

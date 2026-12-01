@@ -112,9 +112,9 @@ export function NativeRemindersSheet({ onClose, notify }: Props) {
       </button>
 
       <p className="note">
-        Android asks for permission the first time. The reminder fires even when the app is
-        closed, and the time follows this phone&apos;s clock. If you miss one, check Settings →
-        Apps → Daily Habits → Notifications.
+        The phone asks for notification permission the first time. The reminder fires even when
+        the app is closed, and the time follows this phone&apos;s clock. If one never arrives,
+        allow notifications for Daily Habits in your phone&apos;s Settings.
       </p>
 
       <div className="sheet-actions end">

@@ -1,11 +1,12 @@
 /**
- * Reminders inside the installed Android app.
+ * Reminders inside the installed app (Android and iOS).
  *
  * The website sends reminders from its server. The app has no server, so it
- * schedules an Android notification on the phone itself: it fires at the chosen
- * time even when the app is closed, and survives a reboot.
+ * schedules a notification on the phone itself: it fires at the chosen time
+ * even when the app is closed, and survives a reboot.
  */
 
+import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 
 const ON_KEY = "daily-habits:reminder-on";
@@ -107,7 +108,14 @@ export async function sendTestReminder() {
   });
 }
 
-/** Applies a setting, asking Android for permission when turning it on. */
+/** Where the notification switch lives, for the message when it is off. */
+function settingsLocation(): string {
+  return Capacitor.getPlatform() === "ios"
+    ? "Open Settings → Daily Habits → Notifications"
+    : "Open Android Settings → Apps → Daily Habits → Notifications";
+}
+
+/** Applies a setting, asking the phone for permission when turning it on. */
 export async function applyReminderSettings(settings: ReminderSettings) {
   if (!settings.on) {
     await cancelDailyReminder();
@@ -117,7 +125,7 @@ export async function applyReminderSettings(settings: ReminderSettings) {
   const granted = await ensureNotificationPermission();
   if (!granted) {
     throw new Error(
-      "Notifications are off for Daily Habits. Open Android Settings → Apps → Daily Habits → Notifications, allow them, then try again.",
+      `Notifications are off for Daily Habits. ${settingsLocation()}, allow them, then try again.`,
     );
   }
   await scheduleDailyReminder(settings.time);

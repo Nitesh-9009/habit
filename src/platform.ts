@@ -2,9 +2,9 @@ import { Capacitor } from "@capacitor/core";
 import type { User } from "./types";
 
 /**
- * True inside the installed Android app (Capacitor shell), false in a browser.
- * The shell ships the built website inside the APK and has no server to talk to,
- * so it runs entirely on the device.
+ * True inside the installed app (Android or iOS Capacitor shell), false in a
+ * browser. The shell ships the built website inside the package and has no
+ * server to talk to, so it runs entirely on the device.
  */
 export function isNativeApp(): boolean {
   if (typeof window === "undefined") return false;

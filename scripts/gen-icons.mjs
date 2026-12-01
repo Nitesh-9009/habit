@@ -31,21 +31,26 @@ function chunk(type, data) {
   return Buffer.concat([length, name, data, crc]);
 }
 
-function encodePng(width, height, rgba) {
-  const stride = width * 4;
+function encodePng(width, height, rgba, { opaque = false } = {}) {
+  const channels = opaque ? 3 : 4;
+  const stride = width * channels;
   const raw = Buffer.alloc((stride + 1) * height);
   for (let y = 0; y < height; y++) {
-    raw[y * (stride + 1)] = 0;
-    Buffer.from(rgba.buffer, rgba.byteOffset + y * stride, stride).copy(
-      raw,
-      y * (stride + 1) + 1,
-    );
+    const rowStart = y * (stride + 1);
+    for (let x = 0; x < width; x++) {
+      const from = (y * width + x) * 4;
+      const to = rowStart + 1 + x * channels;
+      raw[to] = rgba[from];
+      raw[to + 1] = rgba[from + 1];
+      raw[to + 2] = rgba[from + 2];
+      if (!opaque) raw[to + 3] = rgba[from + 3];
+    }
   }
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
   ihdr[8] = 8; // bit depth
-  ihdr[9] = 6; // RGBA
+  ihdr[9] = opaque ? 2 : 6; // RGB, or RGBA when the image is transparent
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", ihdr),
@@ -63,6 +68,21 @@ const hex = (value) => [
 const INK = hex("#14160f");
 const PAPER = hex("#f4f4ee");
 const ACCENT = hex("#8cc9a7");
+
+/** Paints an existing splash image ink, keeping its size so it is not stretched. */
+function paintInk(path) {
+  const png = readFileSync(path);
+  const width = png.readUInt32BE(16);
+  const height = png.readUInt32BE(20);
+  const pixels = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < pixels.length; i += 4) {
+    pixels[i] = INK[0];
+    pixels[i + 1] = INK[1];
+    pixels[i + 2] = INK[2];
+    pixels[i + 3] = 255;
+  }
+  writeFileSync(path, encodePng(width, height, pixels));
+}
 
 function insideRounded(x, y, size, radius) {
   const rx = Math.min(Math.max(x, radius), size - radius);
@@ -209,20 +229,37 @@ if (existsSync(androidRes)) {
 
   for (const dirName of splashDirs) {
     const splashPath = resolve(androidRes, dirName, "splash.png");
-    if (!existsSync(splashPath)) continue;
-    const png = readFileSync(splashPath);
-    const width = png.readUInt32BE(16);
-    const height = png.readUInt32BE(20);
-    const pixels = new Uint8ClampedArray(width * height * 4);
-    for (let i = 0; i < pixels.length; i += 4) {
-      pixels[i] = INK[0];
-      pixels[i + 1] = INK[1];
-      pixels[i + 2] = INK[2];
-      pixels[i + 3] = 255;
-    }
-    writeFileSync(splashPath, encodePng(width, height, pixels));
+    if (existsSync(splashPath)) paintInk(splashPath);
   }
   console.log("wrote Android splash screens");
+}
+
+// iOS app icon and launch screen, when the native project exists (npm run icons).
+const iosAssets = resolve("ios", "App", "App", "Assets.xcassets");
+if (existsSync(iosAssets)) {
+  const iconSet = resolve(iosAssets, "AppIcon.appiconset");
+  if (existsSync(iconSet)) {
+    // iOS rounds the corners itself and App Store validation rejects an alpha
+    // channel, so the artwork is a full square written without transparency.
+    writeFileSync(
+      resolve(iconSet, "AppIcon-512@2x.png"),
+      encodePng(1024, 1024, draw(1024, { rounded: false, maskable: true }), { opaque: true }),
+    );
+    console.log("wrote the iOS app icon");
+  }
+
+  const splashSet = resolve(iosAssets, "Splash.imageset");
+  if (existsSync(splashSet)) {
+    for (const name of [
+      "splash-2732x2732.png",
+      "splash-2732x2732-1.png",
+      "splash-2732x2732-2.png",
+    ]) {
+      const splashPath = resolve(splashSet, name);
+      if (existsSync(splashPath)) paintInk(splashPath);
+    }
+    console.log("wrote the iOS launch screen");
+  }
 }
 
 const favicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">

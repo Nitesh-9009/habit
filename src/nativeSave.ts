@@ -13,9 +13,9 @@ function blobToBase64(blob: Blob): Promise<string> {
 }
 
 /**
- * The installed Android app cannot download files the way a browser does, so a
- * report is written to the cache and handed to the system share sheet (Files,
- * Photos, Drive, mail…). Returns false in the browser, where the normal
+ * The installed app cannot download files the way a browser does, so a report is
+ * written to the cache and handed to the system share sheet (Files, Photos,
+ * Drive, mail…). Returns false in the browser, where the normal
  * download or Web Share path is used instead.
  */
 export async function saveReportOnDevice(blob: Blob, fileName: string): Promise<boolean> {
