@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { cloudSignOut, restoreCloudSession } from "./cloudClient";
-import { isNativeApp } from "./platform";
+import { isNativeApp, serverAvailable } from "./platform";
 import { Auth } from "./screens/Auth";
 import { Dashboard } from "./screens/Dashboard";
 import type { Theme, User } from "./types";
@@ -20,23 +20,31 @@ export default function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [theme, setTheme] = useState<Theme>(resolveTheme);
   const [toast, setToast] = useState<string | null>(null);
+  // "cloud" means there is no Node API to talk to (the installed app, or the
+  // static build on a host without a server), so Supabase is used directly.
+  const [cloud, setCloud] = useState<boolean>(() => isNativeApp());
 
   useEffect(() => {
     let cancelled = false;
 
-    // The installed app keeps its Supabase session on the phone; the website
-    // asks its own server who is signed in.
-    const session = isNativeApp()
-      ? restoreCloudSession()
-      : api.me().then((result) => result.user);
+    void (async () => {
+      const cloudOnly = isNativeApp() || !(await serverAvailable());
+      if (cancelled) return;
+      setCloud(cloudOnly);
 
-    session
-      .then((next) => {
-        if (!cancelled) setUser(next);
-      })
-      .catch(() => {
-        if (!cancelled) setUser(null);
-      });
+      const session = cloudOnly
+        ? restoreCloudSession()
+        : api.me().then((result) => result.user);
+
+      session
+        .then((next) => {
+          if (!cancelled) setUser(next);
+        })
+        .catch(() => {
+          if (!cancelled) setUser(null);
+        });
+    })();
+
     return () => {
       cancelled = true;
     };
@@ -68,7 +76,7 @@ export default function App() {
   const notify = useCallback((message: string) => setToast(message), []);
 
   const signOut = useCallback(async () => {
-    if (isNativeApp()) {
+    if (cloud || isNativeApp()) {
       cloudSignOut();
       setUser(null);
       return;
@@ -79,7 +87,7 @@ export default function App() {
       // The local session is cleared even if the request fails.
     }
     setUser(null);
-  }, []);
+  }, [cloud]);
 
   const signedIn = useCallback((next: User) => setUser(next), []);
 
@@ -101,9 +109,10 @@ export default function App() {
           onToggleTheme={toggleTheme}
           onSignOut={signOut}
           notify={notify}
+          cloud={cloud}
         />
       ) : (
-        <Auth onSignedIn={signedIn} />
+        <Auth onSignedIn={signedIn} cloud={cloud} />
       )}
       {toast ? (
         <div className="toast" role="status">

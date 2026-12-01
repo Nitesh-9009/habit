@@ -139,6 +139,19 @@ npm run ios:sync   # build the site, generate the icons, copy into ios/
 npm run ios:open   # open the project in Xcode
 ```
 
+## Hosting the website
+
+`npm start` serves the built site and its API together, which is the setup the
+website assumes by default: accounts, sync and push reminders all go through
+`/api`.
+
+The same `dist/` also works on a plain static host with no Node server (Netlify,
+Vercel, Cloudflare Pages, an S3 bucket…). On load the site checks `/api/health`;
+when nothing answers, it stops using the API and talks to Supabase directly,
+exactly like the installed app: sign-in and cloud backup keep working, habits
+stay on the device, and the reminder bell is hidden because reminders need the
+server or the phone app.
+
 ## Supabase schema
 
 `supabase/schema.sql` holds the one table the app needs — `habit_backups`, a
