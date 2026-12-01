@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import { cloudSignOut, restoreCloudSession } from "./cloudClient";
 import { isNativeApp, serverAvailable } from "./platform";
 import { Auth } from "./screens/Auth";
@@ -28,21 +28,24 @@ export default function App() {
     let cancelled = false;
 
     void (async () => {
-      const cloudOnly = isNativeApp() || !(await serverAvailable());
+      let cloudOnly = isNativeApp() || !(await serverAvailable());
       if (cancelled) return;
       setCloud(cloudOnly);
 
-      const session = cloudOnly
-        ? restoreCloudSession()
-        : api.me().then((result) => result.user);
+      const fromSupabase = () => restoreCloudSession().catch(() => null);
+      let next: User | null = null;
+      try {
+        next = cloudOnly ? await fromSupabase() : (await api.me()).user;
+      } catch (error) {
+        // A host that answers /api/health but not the routes has no real server
+        // either; carry on with Supabase directly.
+        if (!cloudOnly && error instanceof ApiError && error.status === 404) {
+          setCloud(true);
+          next = await fromSupabase();
+        }
+      }
 
-      session
-        .then((next) => {
-          if (!cancelled) setUser(next);
-        })
-        .catch(() => {
-          if (!cancelled) setUser(null);
-        });
+      if (!cancelled) setUser(next);
     })();
 
     return () => {

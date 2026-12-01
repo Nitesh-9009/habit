@@ -57,10 +57,8 @@ export function Auth({ onSignedIn, cloud }: Props) {
     setError("");
     setNotice("");
     try {
+      const result = await authenticate(address, password);
       if (mode === "up") {
-        const result = cloud
-          ? await cloudSignUp(address, password)
-          : await api.register(address, password);
         if (result.pending) {
           setPassword("");
           setConfirm("");
@@ -71,9 +69,7 @@ export function Auth({ onSignedIn, cloud }: Props) {
         if (!result.user) throw new ApiError(500, "Could not create the account. Try again.");
         onSignedIn(result.user);
       } else {
-        const result = cloud
-          ? await cloudSignIn(address, password)
-          : await api.login(address, password);
+        if (!result.user) throw new ApiError(500, "Could not sign in. Try again.");
         onSignedIn(result.user);
       }
       setPassword("");
@@ -82,10 +78,36 @@ export function Auth({ onSignedIn, cloud }: Props) {
       setError(
         requestError instanceof ApiError
           ? requestError.message
-          : "Could not reach the server. Check your connection and try again.",
+          : requestError instanceof Error && requestError.message
+            ? requestError.message
+            : "Could not reach the server. Check your connection and try again.",
       );
     } finally {
       setBusy(false);
+    }
+  }
+
+  /**
+   * Sign in with the Node API when the site has one. A static host answers
+   * /api with 404 (or with its app shell), so a 404 falls back to Supabase
+   * instead of stranding the user on an error.
+   */
+  async function authenticate(
+    address: string,
+    password: string,
+  ): Promise<{ user?: User; pending?: boolean; message?: string }> {
+    const viaSupabase = () =>
+      mode === "up" ? cloudSignUp(address, password) : cloudSignIn(address, password);
+
+    if (cloud) return viaSupabase();
+
+    try {
+      return mode === "up"
+        ? await api.register(address, password)
+        : await api.login(address, password);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return viaSupabase();
+      throw error;
     }
   }
 
