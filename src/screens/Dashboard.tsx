@@ -314,15 +314,10 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify, cloud
     ? Math.round((elapsed.reduce((total, rate) => total + rate, 0) / elapsed.length) * 100)
     : 0;
 
-  const last7 = useMemo(
-    () => dayScores(state, habits, rangeDays(now, 7)),
-    [state, habits, now],
-  );
   const last21 = useMemo(
     () => dayScores(state, habits, rangeDays(now, 21)),
     [state, habits, now],
   );
-  const last7Average = mean(last7.map((score) => score.pct)) ?? 0;
   const last21Average = mean(last21.map((score) => score.pct)) ?? 0;
   const last21Rated = last21.filter((score) => score.pct !== null).length;
 
@@ -644,13 +639,6 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify, cloud
                 </dd>
               </div>
               <div>
-                <dt>Last 7 days</dt>
-                <dd>
-                  {last7Average}
-                  <span>%</span>
-                </dd>
-              </div>
-              <div>
                 <dt>Last 21 days</dt>
                 <dd>
                   {last21Average}
@@ -727,17 +715,20 @@ export function Dashboard({ user, theme, onToggleTheme, onSignOut, notify, cloud
                 const streak = streakOf(state, habit.id, todayKey);
                 return (
                   <li key={habit.id} className={`habit${score !== null ? " is-rated" : ""}`}>
-                    <button
-                      className="check"
-                      type="button"
-                      style={{ "--p": score ?? 0 } as CSSProperties}
-                      onClick={() => setSheet({ type: "rate", habitId: habit.id, day: todayKey })}
-                      aria-label={`Rate ${habit.name} for today${
-                        level ? ` (currently ${level.t})` : ""
-                      }`}
-                    >
-                      <span aria-hidden="true">{level ? level.f : "+"}</span>
-                    </button>
+                    <div className="habit-check">
+                      <button
+                        className="check"
+                        type="button"
+                        style={{ "--p": score ?? 0 } as CSSProperties}
+                        onClick={() => setSheet({ type: "rate", habitId: habit.id, day: todayKey })}
+                        aria-label={`Rate ${habit.name} for today${
+                          level ? ` (currently ${level.t})` : ""
+                        }`}
+                      >
+                        <span aria-hidden="true">{level ? level.f : "+"}</span>
+                      </button>
+                      <span className="habit-pct">{score !== null ? `${score}%` : ""}</span>
+                    </div>
 
                     <div className="habit-main">
                       <p className="habit-name">

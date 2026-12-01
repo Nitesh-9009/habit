@@ -12,7 +12,6 @@ import {
   ratedDays,
   strongDays,
   weekdayAverages,
-  weeklyAverages,
   type Weekday,
 } from "../analytics";
 import { ReportSheet } from "../components/ReportSheet";
@@ -94,7 +93,6 @@ export function Analysis({ state, habits, now, name, notify, onPulled, native }:
   const perfect = perfectDays(scores);
   const consistencyPct = consistency(scores);
   const best = bestDay(scores);
-  const weeks = useMemo(() => weeklyAverages(scores), [scores]);
 
   const weekdays = useMemo(() => weekdayAverages(scores), [scores]);
   const rankedWeekdays = weekdays
@@ -309,34 +307,6 @@ export function Analysis({ state, habits, now, name, notify, onPulled, native }:
           endLabel={shortDate(days[days.length - 1])}
           ariaLabel={`Daily completion over the last ${range} days`}
         />
-      </section>
-
-      <section className="panel">
-        <div className="panel-head">
-          <h2>Week by week</h2>
-          <span className="panel-note">
-            {weeks.length ? `${weeks.length} weeks rated` : "No data yet"}
-          </span>
-        </div>
-        {weeks.length === 0 ? (
-          <p className="panel-note">Rate a few days to build weekly averages.</p>
-        ) : (
-          <div className="weekly-bars">
-            {weeks.map((week) => (
-              <div className="weekly-col" key={week.key}>
-                <span className="weekly-value">{week.pct ?? "–"}</span>
-                <span
-                  className="weekly-bar"
-                  role="img"
-                  aria-label={`Week of ${week.label}: ${week.pct ?? 0}%`}
-                >
-                  <i style={{ height: `${week.pct ?? 0}%` }} />
-                </span>
-                <span className="weekly-label">{week.label}</span>
-              </div>
-            ))}
-          </div>
-        )}
       </section>
 
       <section className="panel">
