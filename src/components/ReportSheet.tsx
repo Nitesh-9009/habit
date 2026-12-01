@@ -23,6 +23,13 @@ type Props = {
 /** Default report window: the last 21 days of history. */
 const REPORT_DAYS = 21;
 
+/** One-tap windows offered above the custom date fields. */
+const PRESETS = [
+  { days: 1, label: "Today" },
+  { days: 7, label: "Last 7 days" },
+  { days: 21, label: "Last 21 days" },
+] as const;
+
 type ShareCapable = {
   canShare?: (data: { files: File[] }) => boolean;
   share?: (data: { files: File[]; title: string }) => Promise<void>;
@@ -38,6 +45,7 @@ export function ReportSheet({ state, habits, now, name, onClose }: Props) {
   const todayKey = dayKey(now);
   const [from, setFrom] = useState(() => dayInputValue(daysBefore(now, REPORT_DAYS - 1)));
   const [to, setTo] = useState(todayKey);
+  const [presetDays, setPresetDays] = useState<number | null>(REPORT_DAYS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -51,6 +59,7 @@ export function ReportSheet({ state, habits, now, name, onClose }: Props) {
   function preset(days: number) {
     setFrom(dayInputValue(daysBefore(now, days - 1)));
     setTo(todayKey);
+    setPresetDays(days);
     setError("");
   }
 
@@ -104,7 +113,10 @@ export function ReportSheet({ state, habits, now, name, onClose }: Props) {
             type="date"
             max={todayKey}
             value={from}
-            onChange={(event) => setFrom(event.target.value)}
+            onChange={(event) => {
+              setFrom(event.target.value);
+              setPresetDays(null);
+            }}
           />
         </div>
         <div className="field">
@@ -115,15 +127,26 @@ export function ReportSheet({ state, habits, now, name, onClose }: Props) {
             type="date"
             max={todayKey}
             value={to}
-            onChange={(event) => setTo(event.target.value)}
+            onChange={(event) => {
+              setTo(event.target.value);
+              setPresetDays(null);
+            }}
           />
         </div>
       </div>
 
       <div className="report-presets">
-        <button type="button" onClick={() => preset(REPORT_DAYS)}>
-          Last {REPORT_DAYS} days
-        </button>
+        {PRESETS.map((item) => (
+          <button
+            key={item.days}
+            type="button"
+            className={presetDays === item.days ? "is-active" : ""}
+            aria-pressed={presetDays === item.days}
+            onClick={() => preset(item.days)}
+          >
+            {item.label}
+          </button>
+        ))}
       </div>
 
       {report ? (
@@ -141,8 +164,8 @@ export function ReportSheet({ state, habits, now, name, onClose }: Props) {
             {report.change !== null ? (
               <p className="report-delta">
                 {report.change === 0
-                  ? `Level with the previous ${report.days} days`
-                  : `${report.change > 0 ? "Up" : "Down"} ${Math.abs(report.change)} ${Math.abs(report.change) === 1 ? "point" : "points"} vs the previous ${report.days} days`}
+                  ? `Level with the previous ${report.days === 1 ? "day" : `${report.days} days`}`
+                  : `${report.change > 0 ? "Up" : "Down"} ${Math.abs(report.change)} ${Math.abs(report.change) === 1 ? "point" : "points"} vs the previous ${report.days === 1 ? "day" : `${report.days} days`}`}
               </p>
             ) : null}
 
@@ -162,7 +185,8 @@ export function ReportSheet({ state, habits, now, name, onClose }: Props) {
                       <i style={{ width: `${item.pct}%` }} />
                     </span>
                     <p className="report-caption">
-                      {item.strongDays} of {report.days} days rated Half or higher
+                      {item.strongDays} of {report.days} {report.days === 1 ? "day" : "days"} rated
+                      Half or higher
                     </p>
                   </div>
                 ))

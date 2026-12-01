@@ -265,8 +265,8 @@ export async function renderReport(report: HabitReport): Promise<Blob> {
     const amount = Math.abs(report.change);
     const detail =
       report.change === 0
-        ? `Level with the previous ${report.days} days`
-        : `${direction} ${amount} ${amount === 1 ? "point" : "points"} vs the previous ${report.days} days`;
+        ? `Level with the previous ${report.days === 1 ? "day" : `${report.days} days`}`
+        : `${direction} ${amount} ${amount === 1 ? "point" : "points"} vs the previous ${report.days === 1 ? "day" : `${report.days} days`}`;
     ctx.fillText(detail, left, 292);
   }
 
@@ -309,7 +309,7 @@ export async function renderReport(report: HabitReport): Promise<Blob> {
     ctx.fillStyle = MUTED;
     ctx.font = `500 14px ${SANS}`;
     ctx.fillText(
-      `${item.strongDays} of ${report.days} days rated Half or higher`,
+      `${item.strongDays} of ${report.days} ${report.days === 1 ? "day" : "days"} rated Half or higher`,
       left,
       y + 66,
     );

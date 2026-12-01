@@ -1753,6 +1753,12 @@ button:disabled {
   color: var(--ink);
 }
 
+.report-presets button.is-active {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+}
+
 .report-sheet-actions {
   display: flex;
   gap: 10px;
